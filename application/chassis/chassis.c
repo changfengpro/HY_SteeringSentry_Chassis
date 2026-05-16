@@ -84,7 +84,10 @@ ChassisHandle_t chassis_handle;
 void ChassisInit()
 {
     Chassis_IMU_data = INS_Init(); // 底盘IMU初始化
-    float gimbal_base_angle_feed_ptr = Chassis_IMU_data->YawTotalAngle;
+    // 注意: 这里必须传入指向 IMU 数据成员的指针,而不是局部变量地址.
+    // 之前的写法 `float gimbal_base_angle_feed_ptr = Chassis_IMU_data->YawTotalAngle;`
+    // 把栈上局部变量的地址塞给了 PID 的 other_angle_feedback_ptr,
+    // ChassisInit 返回后该指针即失效,DM 电机切到 OTHER_FEED 时会读到野指针.
     gimbal_imu_recv_data = gimbal_IMU_data_ptr();
 
     Motor_Init_Config_s chassis_first_GM6020_motor_config =       //first表示第一象限， second表示第二象限，以此类推
@@ -351,7 +354,7 @@ Motor_Init_Config_s DMmotor_Motor_Config = {
     .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
     .controller_setting_init_config.outer_loop_type = ANGLE_LOOP,
     .controller_setting_init_config.speed_feedback_source = MOTOR_FEED,
-    .controller_param_init_config.other_angle_feedback_ptr = &gimbal_base_angle_feed_ptr,
+    .controller_param_init_config.other_angle_feedback_ptr = &Chassis_IMU_data->YawTotalAngle,
     .can_init_config.can_handle = &hcan1,
     // .can_init_config.can_module_callback = &DMMotorLostCallback,
     // .can_init_config.id = (void *)0x00,
@@ -376,7 +379,7 @@ Motor_Init_Config_s DMmotor_Motor_Config = {
             .Kd = 0,
             .MaxOut = 50,
             .IntegralLimit = 15,
-            .IntegralLimit = PID_Integral_Limit | PID_DerivativeFilter
+            .Improve = PID_Integral_Limit | PID_DerivativeFilter
         }
     }
     };
